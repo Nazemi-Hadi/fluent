@@ -1,6 +1,7 @@
 # One gentle, resumable pass over all Oxford words: Wiktionary + dictionaryapi + Persian, respecting rate limits.
 import json, os, re, time, html, urllib.request, urllib.parse, urllib.error
-items = json.load(open("ox.json"))
+import sys
+items = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "ox.json"))
 def load(f): return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
 ox, wk, tr = load("cache_ox.json"), load("cache_wk.json"), load("cache_tr.json")
 TAG = re.compile("<[^>]+>")
@@ -55,7 +56,7 @@ for rnd in range(8):
             c, b = get("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fa&dt=t&dt=bd&q=" + q)
             if c == 200 and js(b) is not None: tr[k] = js(b)
             elif c == 429: pause["tr"] = time.time() + 600
-            time.sleep(1.5)
+            time.sleep(1.0)
         n += 1
         if n % 25 == 0: save()
         if n % 200 == 0: print("round", rnd, "n", n, "wk", len(wk), "dict ok", sum(1 for v in ox.values() if v.get("d")), "fa", len(tr) + sum(1 for v in ox.values() if v.get("t")), flush=True)

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var C = window.COURSE;
-  C.ox = C.ox || []; C.fa = C.fa || {}; C.extra = C.extra || {};
+  C.lex = C.lex || []; C.fa = C.fa || {}; C.extra = C.extra || {}; C.sstories = C.sstories || []; C.structs = C.structs || []; C.pairs = C.pairs || {};
   var KEY = "fluent.v1";
   var DAYS = 112;
   var INT = [0, 1, 3, 7, 14, 30, 60, 120];
@@ -24,8 +24,9 @@
     try { s = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
     s = s || {};
     var def = {start: today(), srs: {}, own: [], log: {}, done: {}, img: {}, imgUrl: {}, voice: "", accent: "uk",
-      goal: 150, target: 100, fa: true, auto: true};
+      goal: 180, target: 200, fa: true, auto: true};
     Object.keys(def).forEach(function (k) { if (s[k] === undefined) s[k] = def[k]; });
+    if (!s.v || s.v < 3) { if (s.target < 200) s.target = 200; if (s.goal < 180) s.goal = 180; s.v = 3; }
     return s;
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Storage is full - export a backup"); } }
@@ -52,6 +53,11 @@
     WORDS[k] = w;
     return true;
   }
+  function srcName(s) {
+    return String(s || "").split(",").map(function (x) {
+      return x === "O" ? "Oxford 5000" : x === "T" ? "TOEFL" : x.charAt(0) === "E" ? "4000 Essential " + x.slice(1) : x;
+    }).join(" / ");
+  }
   (function buildQueue() {
     var oxi = 0;
     for (var i = 0; i < DAYS; i++) {
@@ -66,10 +72,10 @@
         var p = s.split("|");
         day.push({p: p[0], d: p[1] || "", e: p[2] || "", q: p[0], wk: di.week, plan: i, type: "extra", cat: catOf(j)});
       });
-      while (day.length < S.target && oxi < C.ox.length) {
-        var o = C.ox[oxi++], d0 = (o.d && o.d[0]) || [];
+      while (day.length < S.target && oxi < C.lex.length) {
+        var o = C.lex[oxi++], d0 = (o.d && o.d[0]) || [];
         day.push({p: o.w, d: d0[1] || "", e: d0[2] || "", q: o.w, defs: o.d || [], pos: o.p, lv: o.l, ipa: o.i, au: o.a,
-          fa: o.f, uk: o.uk, h: o.h, wk: di.week, plan: i, type: "ox", cat: "Oxford 5000"});
+          fa: o.f, uk: o.uk, h: o.h, wk: di.week, plan: i, type: "ox", cat: srcName(o.s)});
       }
       day.forEach(function (w) { if (put(w)) QUEUE.push(key(w.p)); });
     }
@@ -361,38 +367,52 @@
    "speak:spoke:spoken|spend:spent:spent|stand:stood:stood|steal:stole:stolen|swim:swam:swum|take:took:taken|teach:taught:taught|tell:told:told|" +
    "think:thought:thought|throw:threw:thrown|understand:understood:understood|wake:woke:woken|wear:wore:worn|win:won:won|write:wrote:written|" +
    "lead:led:led|light:lit:lit|lie:lay:lain|shoot:shot:shot|forgive:forgave:forgiven|hide:hid:hidden|bite:bit:bitten|beat:beat:beaten|" +
-   "put::put|let::let|set::set|hit::hit|read::read|shut::shut|quit::quit|hurt::hurt|spread::spread").split("|").forEach(function (v) {
+   "oversleep:overslept:overslept|burn:burnt,burned:burnt,burned|smell:smelt,smelled:smelt,smelled|learn:learnt,learned:learnt,learned|dream:dreamt,dreamed:dreamt,dreamed|put::put|let::let|set::set|hit::hit|read::read|shut::shut|quit::quit|hurt::hurt|spread::spread").split("|").forEach(function (v) {
     var p = v.split(":");
     (p[1] || "").split(",").forEach(function (x) { if (x) PAST[x] = 1; });
     p[2].split(",").forEach(function (x) { PP[x] = 1; });
   });
   var AUX = {am: 1, is: 1, are: 1, was: 1, were: 1, will: 1, would: 1, can: 1, could: 1, should: 1, must: 1, might: 1, may: 1, have: 1, has: 1, had: 1,
     did: 1, do: 1, does: 1, "don't": 1, "doesn't": 1, "didn't": 1, "can't": 1, "won't": 1};
-  var SKIP = {not: 1, just: 1, already: 1, never: 1, ever: 1, really: 1, always: 1, also: 1, recently: 1, finally: 1, actually: 1, probably: 1};
+  var SKIP = {not: 1, just: 1, already: 1, never: 1, ever: 1, really: 1, always: 1, also: 1, recently: 1, finally: 1, actually: 1, probably: 1, completely: 1, totally: 1, still: 1, even: 1, nearly: 1, only: 1};
   function tenses(said) {
     var t = String(said).toLowerCase().replace(/[^a-z' ]+/g, " ").split(" ").filter(function (w) { return w; }), f = {};
+    var BE = {am: 1, is: 1, are: 1, was: 1, were: 1, be: 1, been: 1, being: 1};
+    var DET = {the: 1, a: 1, an: 1, my: 1, your: 1, his: 1, her: 1, our: 1, their: 1, school: 1, work: 1, bed: 1, church: 1, town: 1, london: 1, glasgow: 1};
     function pp(w) { return !!w && (!!PP[w] || (w.length > 4 && w.slice(-2) === "ed")); }
     function ing(w) { return !!w && w.length > 4 && w.slice(-3) === "ing"; }
-    function nxt(i) { var j = i + 1; while (j < t.length && SKIP[t[j]]) j++; return t[j]; }
+    function nxt(i) { var j = i + 1; while (j < t.length && SKIP[t[j]]) j++; return j; }
+    var all = " " + t.join(" ") + " ";
     for (var i = 0; i < t.length; i++) {
-      var w = t[i], n = nxt(i), a = w.replace("n't", ""), prev = t[i - 1] || "";
-      if ((a === "was" || a === "were") && ing(n)) f.pastCont = 1;
-      else if (a === "was" || a === "were" || a === "did" || (PAST[w] && w !== "had")) f.past = 1;
-      if (w === "had" && !pp(n) && n !== "been" && n !== "to") f.past = 1;
-      if (w.length > 4 && w.slice(-2) === "ed" && !AUX[prev] && !/'(ve|d|s)$/.test(prev) && prev !== "been" && prev !== "get" && prev !== "got") f.past = 1;
-      if ((a === "have" || a === "has" || /'ve$/.test(w)) && (pp(n) || n === "been")) f.perfect = 1;
-      if ((w === "had" || /'d$/.test(w)) && (pp(n) || n === "been")) f.pastPerf = 1;
-      if ((a === "am" || a === "is" || a === "are" || /'(m|re|s)$/.test(w)) && ing(n) && n !== "going") f.presCont = 1;
-      if (a === "will" || /'ll$/.test(w) || w === "won't" || w === "gonna" || (w === "going" && t[i + 1] === "to")) f.future = 1;
-      if (a === "would" || w === "if") f.cond = 1;
-      if (w === "used" && t[i + 1] === "to") f.usedTo = 1;
-      if (/^(i|you|we|they|people|he|she|it)$/.test(w) && n && !AUX[n] && !PAST[n] && n.slice(-2) !== "ed" && !/'/.test(n)) f.present = 1;
-      if (/^(do|does|don't|doesn't)$/.test(w)) f.present = 1;
+      var w = t[i], j = nxt(i), n = t[j], n2 = t[nxt(j)], a = w.replace("n't", ""), prev = t[i - 1] || "";
+      if ((a === "was" || a === "were") && ing(n)) f.pc = 1;
+      else if (a === "was" || a === "were" || a === "did" || (PAST[w] && w !== "had")) f.ps = 1;
+      if (w === "had" && !pp(n) && n !== "been" && n !== "to") f.ps = 1;
+      if (w.length > 4 && w.slice(-2) === "ed" && !AUX[prev] && !BE[prev] && !/'(ve|d|s|m|re)$/.test(prev) && prev !== "get" && prev !== "got") f.ps = 1;
+      var have = a === "have" || a === "has" || /'ve$/.test(w), had = a === "had" || /'d$/.test(w);
+      if (have && n === "been" && ing(n2)) f.prpc = 1;
+      else if (have && (pp(n) || n === "been") && prev !== "would" && prev !== "should" && prev !== "must" && prev !== "might" && prev !== "could" && prev !== "may") f.prp = 1;
+      if (had && n === "been" && ing(n2)) f.ppc = 1;
+      else if (had && (pp(n) || n === "been")) f.pp = 1;
+      if ((/^(would|wouldn't|could|might)$/.test(w) || /'d$/.test(w)) && n === "have" && pp(n2)) f.c3 = 1;
+      else if ((a === "would" || (/'d$/.test(w) && !pp(n))) && n && !pp(n)) f.wd = 1;
+      if (w === "used" && t[i + 1] === "to") f.ut = 1;
+      if (a === "will" || /'ll$/.test(w) || w === "won't") f.wl = 1;
+      if (w === "going" && t[i + 1] === "to" && t[i + 2] && !DET[t[i + 2]]) f.gt = 1;
+      if (w === "gonna") f.gt = 1;
+      if ((a === "am" || a === "is" || a === "are" || /'(m|re|s)$/.test(w)) && ing(n) && n !== "going") f.presc = 1;
+      if ((a === "should" || a === "shouldn't") && n === "have") f.sh = 1;
+      if (w === "wish") f.sh = 1;
+      if (/^(must|might|may|mustn't)$/.test(w) && n === "have" && pp(n2)) f.md = 1;
+      if (BE[a] && pp(n) && !ing(n)) f.pv = 1;
+      if (/^(said|told|asked|explained|mentioned|shouted|replied|promised|admitted)$/.test(w) && i > 0) f.rs = 1;
+      if (/^(i|you|we|they|people|he|she|it)$/.test(w) && n && !AUX[n] && !PAST[n] && !BE[n] && n.slice(-2) !== "ed" && !/'/.test(n)) f.pres = 1;
+      if (/^(do|does|don't|doesn't)$/.test(w)) f.pres = 1;
     }
+    if (all.indexOf(" if ") >= 0 && (f.wd || f.c3)) { if (f.wd && !f.c3) f.c2 = 1; }
     return f;
   }
-  var TENSES = [["present", "Present simple"], ["presCont", "Present continuous"], ["past", "Past simple"], ["pastCont", "Past continuous"],
-    ["perfect", "Present perfect"], ["pastPerf", "Past perfect"], ["usedTo", "Used to"], ["future", "Future (will / going to)"], ["cond", "Would / if"]];
+  var TENSES = [["pres", "Present simple"], ["presc", "Present continuous"]].concat((C.structs || []).map(function (s) { return [s[0], s[1]]; }));
   function analyse(said, opts) {
     opts = opts || {};
     var f = tenses(said), low = " " + String(said).toLowerCase().replace(/[^a-z' ]+/g, " ") + " ", ts = toks(said);
@@ -604,20 +624,13 @@
 
   // ---------- blocks ----------
   var BL = {
-    review: {n: "Review", ic: "&#8635;", d: "From Persian and meaning back to the English word - say it out loud."},
-    words: {n: "New words", ic: "&#9733;", d: "Sort the day's words fast, then learn the new ones deeply."},
-    sound: {n: "Sound & shadowing", ic: "&#9835;", d: "This week's sound, then copy native sentences."},
-    ear: {n: "Accent ear training", ic: "&#127911;", d: "Real British and Scottish voices, fast dictation."},
+    words: {n: "New words", ic: "&#9733;", d: "Sort today's 200 words, learn the new ones, then review."},
+    struct: {n: "Sentence structures", ic: "&#9998;", d: "Today's story in 16 structures, a gap drill, a picture retell and a conversation."},
+    sound: {n: "Sound & shadowing", ic: "&#9835;", d: "This week's sound, minimal pairs, and 12 sentences to shadow."},
     story: {n: "Stories & analysis", ic: "&#128214;", d: "Tell a memory, then analyse past, present and future."},
-    tense: {n: "Tenses & sentences", ic: "&#9998;", d: "Answer in the right tense with frames and model answers."},
-    talk: {n: "Topic talk & role-play", ic: "&#128172;", d: "Two-minute talk on a topic, then a real-life conversation."},
-    real: {n: "Real listening & retell", ic: "&#128251;", d: "Real radio or podcast, then retell it out loud."},
-    weekly: {n: "Weekly recording", ic: "&#127908;", d: "A two-minute talk about your week, saved to hear your progress."}
+    talk: {n: "Topics & role-play", ic: "&#128172;", d: "Two-minute talk on a topic, then a real-life conversation."}
   };
-  function dayBlocks(dow) {
-    return dow === 7 ? [["review", 30], ["words", 45], ["story", 20], ["weekly", 15], ["ear", 15], ["real", 30]]
-      : [["review", 20], ["words", 45], ["sound", 10], ["ear", 15], ["story", 20], ["tense", 15], ["talk", 15], ["real", 15]];
-  }
+  function dayBlocks() { return [["words", 70], ["struct", 35], ["sound", 25], ["story", 25], ["talk", 25]]; }
   function dayComplete(i) { return dayBlocks(dayInfo(i).dow).every(function (b) { return S.done[i + ":" + b[0]]; }); }
 
   // ---------- views ----------
@@ -645,8 +658,7 @@
       '<span class="tag">' + esc(W.grammar) + '</span><span class="tag t2">Sound: ' + esc(W.sound) + "</span></div>";
     bl.forEach(function (b) {
       var B = BL[b[0]], d = S.done[VIEW + ":" + b[0]], extra = "";
-      if (b[0] === "review") extra = due + " due";
-      if (b[0] === "words") extra = nt + "/" + S.target + " today";
+      if (b[0] === "words") extra = nt + "/" + S.target + " &middot; " + due + " to review";
       h += '<a class="card block' + (d ? " done" : "") + '" href="#b/' + b[0] + '"><div class="ic">' + B.ic + '</div><div class="bd"><div class="nm">' + B.n +
         (extra ? ' <span class="pill">' + extra + "</span>" : "") + '</div><div class="small muted">~' + b[1] + " min &middot; " + B.d + "</div></div>" +
         (d ? '<div class="ok">&#10003;</div>' : '<div class="chev">&#8250;</div>') + "</a>";
@@ -662,13 +674,13 @@
     var queue = dueKeys(), pos = 0, right = 0, total = queue.length;
     function card() {
       if (pos >= queue.length) {
-        main.innerHTML = '<div class="card center"><div class="flash">' + (total ? "Review finished" : "Nothing due right now") + "</div>" +
-          (total ? '<div class="muted">' + right + " of " + total + " remembered first time.</div>" : '<div class="muted">Words you sort as new come back here the next day.</div>') + "</div>" + doneBtn("review");
+        main.innerHTML = segs("review") + '<div class="card center"><div class="flash">' + (total ? "Review finished" : "Nothing due right now") + "</div>" +
+          (total ? '<div class="muted">' + right + " of " + total + " remembered first time.</div>" : '<div class="muted">Words you sort as new come back here the next day.</div>') + "</div>" + doneBtn("words");
         return;
       }
       var k = queue[pos], w = WORDS[k], first = true;
       var ex = (w.defs && w.defs[0] && w.defs[0][2]) || w.e;
-      main.innerHTML = '<div class="prog"><span>' + (pos + 1) + " / " + queue.length + '</span><div class="bar thin"><i style="width:' + Math.round(pos * 100 / queue.length) + '%"></i></div></div>' +
+      main.innerHTML = segs("review") + '<div class="prog"><span>' + (pos + 1) + " / " + queue.length + '</span><div class="bar thin"><i style="width:' + Math.round(pos * 100 / queue.length) + '%"></i></div></div>' +
         '<div class="card"><div class="small muted">Which word or phrase is this?</div><div class="badges">' + badges(w) + "</div>" +
         (w.fa && S.fa ? '<div class="fa big" dir="rtl">' + esc(w.fa) + "</div>" : "") +
         '<div class="def">' + esc((w.defs && w.defs[0] && w.defs[0][1]) || w.d) + "</div>" +
@@ -707,12 +719,17 @@
     return any ? out : ex;
   }
 
-  // New words: sort (triage) then learn
+  // New words: sort (triage), learn, review
+  function segs(on) {
+    var t = [["sort", "#b/words", "Sort " + newToday().length + "/" + S.target], ["learn", "#b/words/learn", "Learn " + learnToday().length], ["review", "#b/words/review", "Review " + dueKeys().length]];
+    return '<div class="seg">' + t.map(function (x) { return '<a class="' + (x[0] === on ? "on" : "") + '" href="' + x[1] + '">' + x[2] + "</a>"; }).join("") + "</div>";
+  }
   var undo = [];
   function vWords(mode) {
     if (mode === "learn") return vLearn();
+    if (mode === "review") return vReview();
     var k = nextUnseen(), nt = newToday().length, lt = learnToday().length;
-    var head = '<div class="seg"><a class="on" href="#b/words">1. Sort (' + nt + "/" + S.target + ')</a><a href="#b/words/learn">2. Learn (' + lt + ")</a></div>";
+    var head = segs("sort");
     if (!k) { main.innerHTML = head + '<div class="card"><b>You have sorted every word in the course so far.</b><div class="small muted">New word packs are added before you need them. Meanwhile add words from real life.</div><a class="btn p" href="#add">+ Add a word</a></div>' + doneBtn("words"); return; }
     var w = WORDS[k];
     var goalMsg = nt >= S.target ? '<div class="card ok2 small">&#127881; Daily goal reached. Carry on if you have energy - the next words are tomorrow\'s, so you get ahead.</div>' : "";
@@ -734,7 +751,7 @@
 
   function vLearn() {
     var list = learnToday(), i = Math.min(LEARN_I, Math.max(0, list.length - 1));
-    var head = '<div class="seg"><a href="#b/words">1. Sort (' + newToday().length + "/" + S.target + ')</a><a class="on" href="#b/words/learn">2. Learn (' + list.length + ")</a></div>";
+    var head = segs("learn");
     if (!list.length) { main.innerHTML = head + '<div class="card muted">Nothing to learn yet - sort some words first. Words you mark as new or not used go here.</div>'; return; }
     var w = WORDS[list[i]];
     main.innerHTML = head + '<div class="prog"><span>' + (i + 1) + " / " + list.length + '</span><div class="bar thin"><i style="width:' + Math.round((i + 1) * 100 / list.length) + '%"></i></div></div>' +
@@ -748,7 +765,7 @@
     ACT.lprev = function () { LEARN_I = Math.max(0, i - 1); vLearn(); window.scrollTo(0, 0); };
     ACT.lnext = function () {
       if (i + 1 < list.length) { LEARN_I = i + 1; vLearn(); window.scrollTo(0, 0); }
-      else { LEARN_I = 0; toast("All new words done - they come back in Review tomorrow"); location.hash = "#today"; }
+      else { LEARN_I = 0; toast("All new words done - now review the ones that are due"); location.hash = "#b/words/review"; }
     };
   }
   var LEARN_I = 0;
@@ -814,54 +831,105 @@
     location.hash = "#words";
   };
 
-  // Sound & shadowing
+  // Sound & shadowing: the week's sound, minimal pairs, then shadowing (week sentences + today's story)
   function vSound() {
-    var di = dayInfo(VIEW), W = di.W;
-    var sents = pick(C.shadow[di.week] || C.shadow[((di.week - 1) % 4) + 1], 4, (di.dow - 1) * 2);
-    var h = '<div class="card"><h2>' + esc(W.sound) + "</h2>" +
-      (W.tip ? "<div>" + esc(W.tip) + "</div>" : '<div class="muted small">Notes for this sound are coming. Today, copy rhythm and stress exactly.</div>') +
-      '<div class="btns"><a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + encodeURIComponent("british pronunciation " + W.sound) + '">Watch a lesson on this sound</a></div></div>' +
-      '<div class="card"><h2>Shadowing</h2><div class="small muted">1) Listen. 2) Speak <b>at the same time</b> as the voice, copying rhythm, stress and linking. 3) Say it alone and check. 3-5 times each.</div></div>';
+    var di = dayInfo(VIEW), W = di.W, st = sstory();
+    var sents = pick(C.shadow[di.week] || C.shadow[((di.week - 1) % 4) + 1], 4, (di.dow - 1) * 2)
+      .concat(st ? pick(st.s.map(function (x) { return sfull(x[1]); }), 8, (di.dow * 3) % 16) : []);
+    var pairs = C.pairs[di.week] || [];
+    var h = '<div class="card"><span class="tag t2">Week ' + di.week + '</span><h2>' + esc(W.sound) + "</h2>" +
+      (W.tip ? "<div>" + esc(W.tip) + "</div>" : "") +
+      '<div class="btns"><a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + encodeURIComponent("british pronunciation " + W.sound) + '">Watch a lesson on this sound</a></div></div>';
+    if (pairs.length) {
+      h += '<div class="card"><h2>1. Minimal pairs</h2><div class="small muted">Two words that differ by one sound. Listen to each, then say both and check the app hears the difference.</div>';
+      pairs.forEach(function (p) {
+        var ab = p.split(" / ");
+        h += '<div class="pair"><b>' + esc(p) + '</b><div class="btns">' + bSay(ab[0].replace(/ [(].*/, ""), 0.8, "&#9654; " + esc(ab[0])) + bSay(ab[1].replace(/ [(].*/, ""), 0.8, "&#9654; " + esc(ab[1])) +
+          '<button class="btn sm" data-a="sr" data-t="' + esc(ab[0].replace(/ [(].*/, "") + " " + ab[1].replace(/ [(].*/, "")) + '">&#127908; Say both</button></div><div class="rx"><div class="out"></div></div></div>';
+      });
+      h += "</div>";
+    }
+    h += '<div class="card"><h2>2. Shadowing (' + sents.length + ' sentences)</h2><div class="small muted">1) Listen. 2) Speak <b>at the same time</b> as the voice, copying rhythm, stress and linking. 3) Say it alone and check. 3-5 times each.</div>' +
+      (st ? '<div class="btns">' + bSay(st.s.map(function (x) { return sfull(x[1]); }).join(" "), 0.95, "&#9654; Shadow today's whole story") + "</div>" : "") + "</div>";
     sents.forEach(function (s) { h += '<div class="card"><div class="say big">' + esc(s) + "</div>" + practice(s) + "</div>"; });
     main.innerHTML = h + doneBtn("sound");
   }
 
-  // Ear training
-  function vEar() {
-    var di = dayInfo(VIEW), phrases = pick(C.ear, 3, VIEW * 3), pool = [];
-    for (var wk = 1; wk <= Math.min(di.week, 4); wk++) {
-      (C.shadow[wk] || []).forEach(function (s) { pool.push(s); });
-      (C.extra[wk] || []).forEach(function (s) { var e = s.split("|")[2]; if (e && e.split(" ").length >= 7) pool.push(e); });
-    }
-    var dict3 = pick(pool, 4, VIEW * 7);
-    var acc = [["uk", "British"], ["sco", "Scottish"], ["ie", "Irish"], ["us", "American"], ["aus", "Australian"]];
-    var h = '<div class="card"><h2>1. Real voices</h2><div class="small muted">Real people saying a common phrase. Video and captions are covered. Listen to several clips (use the player buttons), then type the phrase you keep hearing.</div>' +
-      '<select id="acc">' + acc.map(function (a) { return '<option value="' + a[0] + '"' + (S.accent === a[0] ? " selected" : "") + ">" + a[1] + " accents</option>"; }).join("") + "</select></div>";
-    phrases.forEach(function (p, i) {
-      h += '<div class="card"><b>Phrase ' + (i + 1) + '</b><div class="btns"><button class="btn sm p" data-a="earplay" data-q="' + esc(p) + '">&#9654; Load clips</button></div><div class="yg"></div>' +
-        '<input type="text" placeholder="What phrase did you hear?" class="eargs"><div class="btns"><button class="btn sm" data-a="earchk" data-q="' + esc(p) + '">Check</button></div><div class="out"></div></div>';
-    });
-    h += '<div class="card"><h2>2. Fast dictation</h2><div class="small muted">A British voice at natural speed. Type exactly what you hear, then check.</div></div>';
-    dict3.forEach(function (s) {
-      h += '<div class="card"><div class="btns">' + bSay(s, 1.1, "&#9654; Normal") + bSay(s, 0.75, "Slow") + '</div><textarea placeholder="Type what you heard..."></textarea>' +
-        '<div class="btns"><button class="btn sm" data-a="dchk" data-t="' + esc(s) + '">Check</button></div><div class="out"></div></div>';
-    });
-    var vids = C.listen.filter(function (l) { return l.url.indexOf("youtube") >= 0; }), v = vids[VIEW % vids.length];
-    h += '<div class="card"><h2>3. Accent of the day</h2><div><b>' + esc(v.name) + '</b></div><div class="small muted">' + esc(v.note) +
-      '</div><a class="btn sm" target="_blank" rel="noopener" href="' + esc(v.url) + '">Open</a></div>';
-    main.innerHTML = h + doneBtn("ear");
-    document.getElementById("acc").onchange = function () { S.accent = this.value; save(); toast("Accent set - load the clips again"); };
+  // Sentence structures: one story a day that uses every structure, a gap drill, a picture retell, a dialogue and personal sentences
+  function sstory() { return C.sstories.length ? C.sstories[VIEW % C.sstories.length] : null; }
+  function sparts(t) {
+    var a = t.indexOf("["), b = t.indexOf("|", a), c = t.indexOf("]", b);
+    if (a < 0 || b < 0 || c < 0) return {pre: t, ans: "", hint: "", post: ""};
+    return {pre: t.slice(0, a), ans: t.slice(a + 1, b), hint: t.slice(b + 1, c), post: t.slice(c + 1)};
   }
-  ACT.earplay = function (el) { ygMount(el.closest(".card").querySelector(".yg"), el.getAttribute("data-q"), true); };
-  ACT.uncover = function (el) { Array.prototype.forEach.call(el.parentNode.querySelectorAll(".cover"), function (c) { c.remove(); }); };
-  ACT.earchk = function (el) {
-    var card = el.closest(".card"), q = el.getAttribute("data-q"), c = compare(q, card.querySelector(".eargs").value);
-    card.querySelector(".out").innerHTML = '<div class="model">The phrase: <b>' + esc(q) + "</b> " + bSay(q, 0.9, "&#9654;") + "</div><div>" + verdict(c.pct) + "</div>";
-    Array.prototype.forEach.call(card.querySelectorAll(".cover"), function (x) { x.remove(); });
+  function sfull(t) { var p = sparts(t); return p.pre + p.ans + p.post; }
+  function sgap(t) { var p = sparts(t); return esc(p.pre) + '<span class="gap">_____</span> <i class="muted">(' + esc(p.hint) + ")</i>" + esc(p.post); }
+  function shl(t) { var p = sparts(t); return esc(p.pre) + '<b class="sx">' + esc(p.ans) + "</b>" + esc(p.post); }
+  function sinfo(id) { return C.structs.filter(function (x) { return x[0] === id; })[0] || [id, id, "", ""]; }
+  var OWN = {
+    ps: "Say what you did last weekend.", pc: "Say what you were doing at 8 o'clock last night.",
+    pp: "Say something that had already happened when you arrived at work or university today.",
+    ppc: "Say what you had been doing for a long time before you moved to the UK.",
+    prp: "Say something you have never done but would like to do.", prpc: "Say what you have been working on recently.",
+    ut: "Say something you used to do as a child that you don't do now.", wd: "Say what you would do on a perfect Sunday.",
+    wl: "Make a promise or an offer: what will you do for someone this week?", gt: "Say what you're going to do tomorrow (an action, not a place).",
+    c2: "Say what you would do if you had a whole month free.", c3: "Say how your life would have been different if you hadn't come to the UK.",
+    sh: "Say something you should have done differently last year.", pv: "Describe something that was built, made or invented, using the passive.",
+    md: "Look around you: guess something that must have or might have happened today.", rs: "Report something a friend or colleague told you recently."
   };
-  ACT.dchk = function (el) {
-    var card = el.closest(".card"), t = el.getAttribute("data-t"), c = compare(t, card.querySelector("textarea").value);
-    card.querySelector(".out").innerHTML = '<div class="tr">' + c.html + "</div><div>" + verdict(c.pct) + '</div><div class="small muted">Red words are the ones you missed. Listen again on Slow and notice how they sound in fast speech.</div>';
+  function vStruct() {
+    var st = sstory();
+    if (!st) { main.innerHTML = '<div class="card">No stories loaded.</div>'; return; }
+    var ids = C.structs.map(function (s) { return s[0]; });
+    var own = pick(ids, 4, VIEW * 4);
+    var h = '<div class="card"><span class="tag">Story ' + ((VIEW % C.sstories.length) + 1) + " of " + C.sstories.length + '</span><h2>' + esc(st.t) + "</h2>" +
+      '<div class="img" id="simg"><div class="none">Loading picture...</div></div>' +
+      '<div class="small muted">Read and listen. Each sentence uses a different structure - the coloured part is the structure.</div>' +
+      '<div class="btns">' + bSay(st.s.map(function (x) { return sfull(x[1]); }).join(" "), 0.95, "&#9654; Listen to the whole story") + "</div>" +
+      st.s.map(function (x, i) {
+        return '<div class="sline"><span class="stag s-' + x[0] + '">' + esc(sinfo(x[0])[1]) + "</span><div>" + shl(x[1]) + " " + bSay(sfull(x[1]), 0.95, "&#9654;") + "</div></div>";
+      }).join("") + "</div>";
+    h += '<div class="card"><details><summary>The ' + C.structs.length + ' structures - form and use</summary>' +
+      C.structs.map(function (s) { return '<div class="sline"><span class="stag s-' + s[0] + '">' + esc(s[1]) + "</span><div><b>" + esc(s[2]) + '</b><div class="small muted">' + esc(s[3]) + "</div></div></div>"; }).join("") +
+      "</details></div>";
+    h += '<div class="card"><h2>1. Say it without looking</h2><div class="small muted">The structure is missing. Say the <b>whole sentence</b> out loud using the verb in brackets, then check.</div></div>';
+    st.s.forEach(function (x) {
+      var full = sfull(x[1]);
+      h += '<div class="card"><span class="stag s-' + x[0] + '">' + esc(sinfo(x[0])[1]) + '</span><div class="say">' + sgap(x[1]) + "</div>" +
+        '<div class="rx"><div class="btns"><button class="btn sm p" data-a="sr" data-t="' + esc(full) + '">&#127908; Say it</button>' +
+        '<button class="btn sm" data-a="sshow" data-t="' + esc(full) + '">Show answer</button></div><div class="out"></div></div></div>';
+    });
+    h += '<div class="card"><h2>2. Picture story: retell it</h2><div class="small muted">Look at the picture and the key words, then tell the whole story in your own words for 2-3 minutes. Try to use every structure - the app shows which ones it heard.</div>' +
+      '<div class="img" id="simg2"><div class="none">Loading picture...</div></div><div class="chips">' +
+      st.s.map(function (x) { return "<span>" + esc(sparts(x[1]).ans) + "</span>"; }).join("") + "</div>" +
+      talkBox({save: "struct", title: "Retell: " + st.t, task: "retell the story '" + st.t + "' using many different tenses and structures", want: ids}) + "</div>";
+    h += '<div class="card"><h2>3. Conversation</h2><div class="small muted">You are <b>B</b>. Listen to A, then say B\'s line with the missing structure. Do it twice: first looking, then with the text hidden.</div>' +
+      st.d.map(function (L) {
+        var full = sfull(L[2]);
+        if (L[0] === "A") return '<div class="dl a"><b>A</b> ' + shl(L[2]) + " " + bSay(full, 1, "&#9654;") + "</div>";
+        return '<div class="dl b"><b>B</b> <span class="stag s-' + L[1] + '">' + esc(sinfo(L[1])[1]) + "</span> " + sgap(L[2]) +
+          '<div class="rx"><div class="btns"><button class="btn sm p" data-a="sr" data-t="' + esc(full) + '">&#127908; Say it</button><button class="btn sm" data-a="sshow" data-t="' + esc(full) + '">Show</button></div><div class="out"></div></div></div>';
+      }).join("") +
+      '<div class="btns">' + bSay(st.d.map(function (L) { return sfull(L[2]); }).join(" "), 1, "&#9654; Listen to the whole conversation") + "</div></div>";
+    h += '<div class="card"><h2>4. Make it yours</h2><div class="small muted">Answer about your own life, using the structure shown.</div>' +
+      own.map(function (id) {
+        return '<h3><span class="stag s-' + id + '">' + esc(sinfo(id)[1]) + '</span></h3><div class="small">' + esc(OWN[id] || "") + '</div><div class="small muted">' + esc(sinfo(id)[2]) + "</div>" +
+          talkBox({task: OWN[id] + " (use: " + sinfo(id)[1] + ")", want: [id]});
+      }).join("") + "</div>";
+    main.innerHTML = h + doneBtn("struct");
+    images(st.img, function (l) {
+      ["simg", "simg2"].forEach(function (id, n) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        var it = l[(VIEW + n) % Math.max(1, l.length)];
+        box.innerHTML = it ? '<img alt="" src="' + esc(it.src) + '"><a class="cap" target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">' + esc(it.by) + "</a>" : '<div class="none">No picture found</div>';
+      });
+    });
+  }
+  ACT.sshow = function (el) {
+    var t = el.getAttribute("data-t"), out = el.closest(".rx").querySelector(".out");
+    out.innerHTML += '<div class="model">' + esc(t) + " " + bSay(t, 0.95, "&#9654;") + "</div>";
+    speak(t, 0.95);
   };
 
   // Stories & analysis
@@ -875,41 +943,16 @@
     }
     var h = '<div class="card"><div class="small muted">Talk for 2-3 minutes each. Don\'t stop to correct yourself. After speaking you\'ll see which tenses and words you used, and you can send it to Claude for corrections.</div></div>' +
       '<div class="card"><span class="tag">Memory</span><h2>' + esc(mem) + "</h2>" + frames(C.storyFrames.memory) + chips() +
-      talkBox({save: "story", title: "Memory: " + mem, task: mem, want: ["past", "pastCont", "pastPerf", "perfect"], words: words, links: links}) + "</div>" +
+      talkBox({save: "story", title: "Memory: " + mem, task: mem, want: ["ps", "pc", "pp", "ppc", "prp", "sh", "c3"], words: words, links: links}) + "</div>" +
       '<div class="card"><span class="tag t2">Past - present - future</span><h2>' + esc(an) + "</h2>" + frames(C.storyFrames.analysis) + chips() +
-      talkBox({save: "story", title: "Analysis: " + an, task: an, want: ["past", "usedTo", "perfect", "present", "presCont", "future"], words: words, links: links}) + "</div>";
+      talkBox({save: "story", title: "Analysis: " + an, task: an, want: ["ut", "ps", "prp", "prpc", "pres", "presc", "wl", "gt", "c2"], words: words, links: links}) + "</div>";
     main.innerHTML = h + doneBtn("story");
-  }
-
-  // Tenses
-  function vTense() {
-    var di = dayInfo(VIEW), W = di.W;
-    var T = C.tense[di.week] || [
-      {q: "Talk for a minute about your week so far.", f: "Grammar of the week: " + W.grammar, m: ""},
-      {q: "Talk for a minute about " + W.theme.toLowerCase() + " in your life.", f: "Start with: 'Well, for me...' / 'The thing is...'", m: ""}];
-    var ps = pick(T, 2, (di.dow - 1) * 2), ws = dayChips(3);
-    var h = '<div class="card"><h2>' + esc(W.grammar) + '</h2><div class="small muted">Answer out loud for 30-60 seconds using the frame. Keep going even with mistakes. Then read the model and answer again.</div></div>';
-    ps.forEach(function (p) {
-      h += '<div class="card"><div class="say">' + esc(p.q) + " " + bSay(p.q, 1, "&#9654;") + '</div><div class="hint small"><b>Frame:</b> ' + esc(p.f) + "</div>" + talkBox({task: p.q, words: ws}) +
-        (p.m ? '<details><summary>Model answer</summary><div class="model">' + esc(p.m) + "</div>" + bSay(p.m, 1, "&#9654; Listen") + bSay(p.m, 0.8, "Slow") +
-          '<div class="small muted">Now answer again - borrow any phrases you liked.</div>' + talkBox({task: p.q}) + "</details>" : "") + "</div>";
-    });
-    if (ws.length) {
-      var tl = ["the past (yesterday / last year)", "the present perfect (I've ... / I haven't ... yet)", "the future (I'm going to / I'll)"];
-      h += '<div class="card"><h2>Today\'s words in different tenses</h2>';
-      ws.forEach(function (k, i) {
-        var w = WORDS[k];
-        h += "<h3>" + esc(w.p) + '</h3><div class="small">Make a sentence in ' + tl[(i + di.dow) % 3] + '.</div><div class="rx"><div class="btns"><button class="btn sm" data-a="srw" data-hw="' + esc(stem(w.p)) + '">&#127908; Speak</button></div><div class="out"></div></div>';
-      });
-      h += "</div>";
-    }
-    main.innerHTML = h + doneBtn("tense");
   }
 
   // Talk & role-play
   function vTalk() {
     var di = dayInfo(VIEW), W = di.W;
-    var tp = (C.topics[di.week] || [])[di.dow - 1] || {t: W.theme, qs: ["What's your own experience of this?", "What's different about it in the UK?", "Tell a short story connected to it."]};
+    var tl = C.topics[di.week] || [], tp = tl[(di.dow - 1) % Math.max(1, tl.length)] || {t: W.theme, qs: ["What's your own experience of this?", "What's different about it in the UK?", "Tell a short story connected to it."]};
     var ws = dayChips(10);
     var h = '<div class="card"><h2>Topic: ' + esc(tp.t) + '</h2><div class="small muted">Talk for 2 minutes. Answer the questions in order, give examples and reasons, and use today\'s words.</div>' +
       tp.qs.map(function (q) { return '<div class="say">' + esc(q) + "</div>"; }).join("") +
@@ -943,37 +986,6 @@
     ACT.rptext = function () { var t = document.getElementById("rpt"); if (t) t.style.filter = "none"; };
     ACT.rpnext = function () { i++; show(); };
     show();
-  }
-
-  // Real listening
-  function vReal() {
-    var di = dayInfo(VIEW), r = C.listen[VIEW % C.listen.length], mins = di.dow === 7 ? 30 : 15;
-    var h = '<div class="card"><h2>' + esc(r.name) + '</h2><div class="small muted">' + esc(r.note) + "</div>" +
-      '<a class="btn p" target="_blank" rel="noopener" href="' + esc(r.url) + '">&#9654; Open and listen for ' + mins + "+ min</a>" +
-      '<div class="small muted" style="margin-top:6px">Time outside the app is not counted automatically. Log it when you come back:</div>' +
-      '<div class="btns"><button class="btn sm" data-a="logmin" data-m="10">+10 min</button><button class="btn sm" data-a="logmin" data-m="20">+20 min</button><button class="btn sm" data-a="logmin" data-m="30">+30 min</button><button class="btn sm" data-a="logmin" data-m="60">+60 min</button></div></div>' +
-      '<div class="card"><h2>Retell it</h2><div class="small muted">In 1-2 minutes: who was talking, what it was about, one detail, and your opinion. Use the past tense.</div>' +
-      talkBox({save: "retell", title: "Retell: " + r.name, task: "retell what I heard on " + r.name, want: ["past", "pastCont", "present"]}) + "</div>" +
-      '<div class="card"><h2>New words you heard</h2><div class="small muted">Write any word or phrase you didn\'t know. It goes into your reviews.</div>' +
-      '<input type="text" id="nw" placeholder="e.g. a wee bit"><button class="btn sm p" data-a="quickadd">+ Add</button></div>' +
-      '<div class="card"><details><summary>All listening sources</summary>' + C.listen.map(function (l) {
-        return '<div style="margin:6px 0"><a target="_blank" rel="noopener" href="' + esc(l.url) + '">' + esc(l.name) + '</a><div class="small muted">' + esc(l.note) + "</div></div>";
-      }).join("") + "</details></div>";
-    main.innerHTML = h + doneBtn("real");
-  }
-  ACT.logmin = function (el) { var m = +el.getAttribute("data-m"); addTime(m * 60000); toast("+" + m + " min logged"); };
-  ACT.quickadd = function () {
-    var v = document.getElementById("nw").value.trim();
-    if (v) addOwn(v, "", "", function () { document.getElementById("nw").value = ""; toast("Added: " + v); });
-  };
-
-  // Weekly
-  function vWeekly() {
-    var di = dayInfo(VIEW);
-    main.innerHTML = '<div class="card"><h2>Week ' + di.week + ' recording</h2><div class="small muted">Talk for 2 minutes without stopping: what you did this week, something that went wrong or surprised you, and what you\'re going to do next week. Use this week\'s grammar (' + esc(di.W.grammar) + ").</div>" +
-      talkBox({save: "weekly", title: "Week " + di.week + " talk", task: "a 2-minute talk about my week", want: ["past", "perfect", "present", "future"]}) + "</div>" +
-      '<div class="card"><h2>Hear your progress</h2><div id="wlist" class="small muted">Loading...</div></div>' + doneBtn("weekly");
-    recList(document.getElementById("wlist"), function (r) { return r.kind === "weekly"; });
   }
 
   ACT.srlong = function (el) {
@@ -1073,13 +1085,17 @@
 
   // Plan
   function vPlan() {
-    setHead("Plan", "16 weeks - 100+ new words a day");
+    setHead("Plan", "16 weeks - " + S.target + " new words a day");
     var ct = courseToday(), cw = dayInfo(ct).week;
-    var nOx = QUEUE.filter(function (k) { return WORDS[k].type === "ox"; }).length, nEx = QUEUE.length - nOx;
-    var oxDone = QUEUE.filter(function (k) { return WORDS[k].type === "ox" && S.srs[k]; }).length;
-    var h = '<div class="card hero"><h2>How it works</h2><div class="small">Every day: <b>' + S.target + '+ new words</b> (Oxford 5000 B2-C1 words mixed with phrasal verbs, collocations, idioms, spoken British phrases and linking phrases), reviews on a spaced schedule, and speaking every day - memories, past/present/future analysis, topics and role-plays. There is no upper time limit: the parts are suggestions, so go further whenever you can.</div>' +
-      '<div class="small" style="margin-top:8px"><b>Oxford 5000 (B2-C1):</b> ' + oxDone + " / " + nOx + '</div><div class="bar thin"><i style="width:' + Math.round(oxDone * 100 / Math.max(1, nOx)) + '%"></i></div>' +
-      '<div class="small muted">Course total: ' + QUEUE.length + " (" + nOx + " Oxford words + " + nEx + " phrases). The Oxford list is finished in about 4 weeks; after that, word packs on new themes are added before you need them.</div></div>";
+    function cnt(tag) { var n = 0, d = 0; QUEUE.forEach(function (k) { var w = WORDS[k]; if ((w.cat || "").indexOf(tag) >= 0) { n++; if (S.srs[k]) d++; } }); return [d, n]; }
+    var lists = [["Oxford 5000 (B2-C1)", "Oxford"], ["4000 Essential English Words 1-6", "4000 Essential"], ["TOEFL / TPO vocabulary", "TOEFL"], ["Phrases, idioms & chunks", "chunk"]];
+    var seen = seenCount(), days = Math.ceil(QUEUE.length / S.target);
+    var h = '<div class="card hero"><h2>How it works</h2><div class="small">Every day, five parts: <b>' + S.target + ' new words</b> (sort, learn, review), <b>sentence structures</b> (a story using 16 structures, a gap drill, a picture retell and a conversation), <b>sound & shadowing</b>, <b>stories & analysis</b>, and <b>topics & role-play</b>. There is no upper time limit - go further whenever you can.</div>' +
+      '<div class="small" style="margin-top:8px"><b>All words:</b> ' + seen + " / " + QUEUE.length + " sorted &middot; about " + days + " days at " + S.target + ' a day</div><div class="bar thin"><i style="width:' + Math.round(seen * 100 / Math.max(1, QUEUE.length)) + '%"></i></div>' +
+      lists.map(function (l) {
+        var c = l[1] === "chunk" ? (function () { var n = 0, d = 0; QUEUE.forEach(function (k) { var w = WORDS[k]; if (w.type !== "ox") { n++; if (S.srs[k]) d++; } }); return [d, n]; })() : cnt(l[1]);
+        return '<div class="small">' + esc(l[0]) + ": <b>" + c[0] + " / " + c[1] + "</b></div>";
+      }).join("") + "</div>";
     C.phases.forEach(function (ph) {
       h += '<div class="card"><h2>Phase ' + ph.n + ": " + esc(ph.name) + ' <span class="small muted">weeks ' + ph.weeks + '</span></h2><div class="small muted">' + esc(ph.goal) + "</div>";
       C.weeks.filter(function (w) { return Math.floor((w.n - 1) / 4) + 1 === ph.n; }).forEach(function (w) {
@@ -1223,11 +1239,12 @@
     if (r === "day") { VIEW = Math.max(0, Math.min(DAYS - 1, +parts[1] || 0)); location.replace("#today"); return; }
     if (r === "b") {
       var id = parts[1], B = BL[id];
-      if (!B) { location.replace("#today"); return; }
+      if (id === "review") { location.replace("#b/words/review"); return; }
+    if (!B) { location.replace("#today"); return; }
       var di = dayInfo(VIEW);
       setHead(B.n, "Week " + di.week + " - Day " + di.dow, true);
       startBlock(id);
-      ({review: vReview, words: vWords, sound: vSound, ear: vEar, story: vStory, tense: vTense, talk: vTalk, real: vReal, weekly: vWeekly})[id](parts[2]);
+      ({words: vWords, struct: vStruct, sound: vSound, story: vStory, talk: vTalk})[id](parts[2]);
       return;
     }
     if (r === "w") return vWord(parts.slice(1).join("/"));
