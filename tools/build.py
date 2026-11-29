@@ -8,6 +8,7 @@ def load(f): return json.load(open(f, encoding="utf-8")) if os.path.exists(f) el
 ox = json.load(open("ox.json"))
 new = load("newwords.json")               # word -> sources, e.g. ["E1", "T"]
 cache, wk, tr, tt, phr = load("cache_ox.json"), load("cache_wk.json"), load("cache_tr.json"), load("cache_tt.json"), load("cache_phr.json")
+for k, v in load("cache_tr2.json").items(): tr.setdefault(k, v)
 UK = {"aluminum": "aluminium", "catalog": "catalogue", "councilor": "councillor", "counseling": "counselling",
       "counselor": "counsellor", "endeavor": "endeavour", "enroll": "enrol", "favorable": "favourable", "flavor": "flavour",
       "fulfill": "fulfil", "harbor": "harbour", "liter": "litre", "rumor": "rumour", "skeptical": "sceptical",
@@ -83,11 +84,15 @@ def row(key, w, hint, poslist, levels, src):
             "d": defs, "f": fa, "uk": UK.get(w, ""), "s": ",".join(src), "dead": bool(c.get("d404")) and not wk.get(key) and not defs}
 
 rows = []
+built = load("ox_built.json")   # Oxford rows from the earlier full build (recovered from git b461689)
 for o in ox:
     w, hint = clean(o["w"])
     if w in SKIP: continue
-    src = ["O"] + [s for s in new.get(w, []) if False]
-    rows.append(row(o["w"], w, hint, o["pos"], o["lv"], ["O"]))
+    r = row(o["w"], w, hint, o["pos"], o["lv"], ["O"])
+    old = built.get(w)
+    if old and not r["d"]:
+        r.update({"i": old["i"], "a": old["a"], "d": old["d"], "f": old["f"] or r["f"], "uk": old.get("uk", r["uk"])})
+    rows.append(r)
 oxset = {r["w"].lower() for r in rows}
 for w, src in new.items():
     if w in oxset or w in SKIP: continue

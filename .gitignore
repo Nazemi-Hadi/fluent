@@ -1,2 +1,4 @@
 tools/cache_*.json
 tools/cache/
+tools/*.tmp
+tools/ox_built.json

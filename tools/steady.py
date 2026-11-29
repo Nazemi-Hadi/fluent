@@ -2,7 +2,11 @@
 import json, os, re, time, html, urllib.request, urllib.parse, urllib.error
 import sys
 items = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "ox.json"))
-def load(f): return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+def load(f):
+    for a in range(5):
+        try: return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+        except Exception: time.sleep(2)   # the other job may be writing this file
+    raise SystemExit("could not read " + f + " - not starting with an empty cache")
 ox, wk, tr = load("cache_ox.json"), load("cache_wk.json"), load("cache_tr.json")
 TAG = re.compile("<[^>]+>")
 BAD = ("obsolete", "archaic", "dated", "rare", "dialect", "nonstandard", "slang", "vulgar", "historical")
@@ -24,8 +28,9 @@ def clean(w):
 def strip(s): return html.unescape(TAG.sub("", s or "")).strip()
 def save():
     for f, d in (("cache_ox.json", ox), ("cache_wk.json", wk), ("cache_tr.json", tr)):
-        json.dump(d, open(f, "w", encoding="utf-8"))
+        json.dump(d, open(f + ".tmp", "w", encoding="utf-8")); os.replace(f + ".tmp", f)   # atomic: a stopped job never leaves half a file
 n = 0
+tr2 = load("cache_tr2.json")
 for rnd in range(8):
     for it in items:
         k, w = it["w"], clean(it["w"])
@@ -52,7 +57,8 @@ for rnd in range(8):
                     if defs: out.append([e.get("partOfSpeech", "").lower(), defs[:3]])
                 wk[k] = out
             time.sleep(0.3)
-        if not rec.get("t") and k not in tr and time.time() > pause["tr"]:
+        if n % 50 == 0: tr2 = load("cache_tr2.json")
+        if not rec.get("t") and k not in tr and k not in tr2 and time.time() > pause["tr"]:
             c, b = get("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fa&dt=t&dt=bd&q=" + q)
             if c == 200 and js(b) is not None: tr[k] = js(b)
             elif c == 429: pause["tr"] = time.time() + 600
@@ -61,7 +67,7 @@ for rnd in range(8):
         if n % 25 == 0: save()
         if n % 200 == 0: print("round", rnd, "n", n, "wk", len(wk), "dict ok", sum(1 for v in ox.values() if v.get("d")), "fa", len(tr) + sum(1 for v in ox.values() if v.get("t")), flush=True)
     save()
-    missing = [it for it in items if (it["w"] not in wk and (ox.get(it["w"]) or {}).get("d404")) or ((ox.get(it["w"]) or {}).get("d") is None and not (ox.get(it["w"]) or {}).get("d404")) or not ((ox.get(it["w"]) or {}).get("t") or it["w"] in tr)]
+    missing = [it for it in items if (it["w"] not in wk and (ox.get(it["w"]) or {}).get("d404")) or ((ox.get(it["w"]) or {}).get("d") is None and not (ox.get(it["w"]) or {}).get("d404")) or not ((ox.get(it["w"]) or {}).get("t") or it["w"] in tr or it["w"] in load("cache_tr2.json"))]
     print("end of round", rnd, "still missing something:", len(missing), flush=True)
     if not missing: break
     time.sleep(300)
