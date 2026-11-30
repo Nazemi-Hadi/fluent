@@ -19,6 +19,8 @@
   function niceDate(s) { return parseISO(s).toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"}); }
 
   // ---------- state ----------
+  // Start the whole course again: day 1 = start, no learnt words, no logs, no practice-lab history. Settings, own words, pictures and recordings stay.
+  function wipe(s, start) { s.start = start; s.srs = {}; s.log = {}; s.done = {}; delete s.lab; }
   var S = (function () {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
@@ -27,6 +29,7 @@
       goal: 180, target: 200, fa: true, auto: true};
     Object.keys(def).forEach(function (k) { if (s[k] === undefined) s[k] = def[k]; });
     if (!s.v || s.v < 3) { if (s.target < 200) s.target = 200; if (s.goal < 180) s.goal = 180; s.v = 3; }
+    if (!s.r1) { wipe(s, "2026-11-30"); s.r1 = 1; }   // one-time fresh start asked for on 30 Nov 2026
     return s;
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Storage is full - export a backup"); } }
@@ -1124,6 +1127,8 @@
       vs.map(function (v) { return "<option" + (S.voice === v.name ? " selected" : "") + ' value="' + esc(v.name) + '">' + esc(v.name + " (" + v.lang + ")") + "</option>"; }).join("") +
       "</select>" + bSay("Hello! Shall we put the kettle on and have a proper chat?", 1, "&#9654; Test voice") +
       '<div class="btns"><button class="btn sm p" data-a="setsave">Save settings</button></div>' +
+      '<div class="line"></div><div class="small muted">Start the course again from Day 1 today (clears learnt words and progress; keeps settings)</div>' +
+      '<button class="btn sm" data-a="restart">Start over</button>' +
       '<div class="line"></div><div class="small muted">Back up your progress (not recordings)</div>' +
       '<button class="btn sm" data-a="export">Export backup</button><label class="btn sm">Import backup<input type="file" id="imp" accept="application/json" hidden></label></div>';
     main.innerHTML = h;
@@ -1149,6 +1154,10 @@
     save(); VIEW = courseToday();
     if (reload) { location.reload(); return; }
     toast("Settings saved"); vPlan();
+  };
+  ACT.restart = function () {
+    if (!confirm("Start again from Day 1 today? Your learnt words and progress on this device will be cleared. Export a backup first if you want to keep them.")) return;
+    wipe(S, today()); save(); location.hash = "#today"; location.reload();
   };
   ACT["export"] = function () {
     var a = document.createElement("a");
