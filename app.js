@@ -625,7 +625,7 @@
   // ---------- blocks ----------
   var BL = {
     words: {n: "New words", ic: "&#9733;", d: "Sort today's 200 words, learn the new ones, then review."},
-    struct: {n: "Sentence structures", ic: "&#9998;", d: "Today's story in 16 structures, a gap drill, a picture retell and a conversation."},
+    struct: {n: "Sentence structures", ic: "&#9998;", d: "Today's story in 16+ structures, a gap drill, a picture retell and a conversation - a new story every day."},
     sound: {n: "Sound & shadowing", ic: "&#9835;", d: "This week's sound, minimal pairs, and 12 sentences to shadow."},
     story: {n: "Stories & analysis", ic: "&#128214;", d: "Tell a memory, then analyse past, present and future."},
     talk: {n: "Topics & role-play", ic: "&#128172;", d: "Two-minute talk on a topic, then a real-life conversation."}
@@ -663,6 +663,9 @@
         (extra ? ' <span class="pill">' + extra + "</span>" : "") + '</div><div class="small muted">~' + b[1] + " min &middot; " + B.d + "</div></div>" +
         (d ? '<div class="ok">&#10003;</div>' : '<div class="chev">&#8250;</div>') + "</a>";
     });
+    var LB = lab(), lf = GR.structs[labFocus()];
+    h += '<a class="card block" href="#lab/go"><div class="ic">&#9998;</div><div class="bd"><div class="nm">Practice lab <span class="pill">' + ((LB.day || {})[today()] || 0) + ' today</span></div>' +
+      '<div class="small muted">Endless new sentences and stories. Now learning: ' + esc(lf.n) + '</div></div><div class="chev">&#8250;</div></a>';
     main.innerHTML = h;
   }
   ACT.prev = function () { if (VIEW > 0) { VIEW--; vToday(); } };
@@ -878,6 +881,7 @@
     md: "Look around you: guess something that must have or might have happened today.", rs: "Report something a friend or colleague told you recently."
   };
   function vStruct() {
+    if (VIEW >= C.sstories.length) { vLabStory(false, 90000 + VIEW); main.innerHTML = main.innerHTML.replace(/<div class="actions two">[\s\S]*$/, "") + doneBtn("struct"); return; }
     var st = sstory();
     if (!st) { main.innerHTML = '<div class="card">No stories loaded.</div>'; return; }
     var ids = C.structs.map(function (s) { return s[0]; });
@@ -1192,6 +1196,252 @@
     recList(document.getElementById("rl"));
   }
 
+  // ---------- Practice lab: endless sentences in every structure ----------
+  var GR = window.GRAM;
+  function lab() {
+    var L = S.lab || (S.lab = {});
+    if (!L.m) L.m = {};
+    if (!L.seen) L.seen = [];
+    if (L.n === undefined) L.n = 0;
+    if (L.st === undefined) L.st = 0;
+    if (L.so === undefined) L.so = Math.floor(Math.random() * 100000);
+    return L;
+  }
+  function hsh(s) { var h = 0; s = String(s).toLowerCase(); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
+  function mastered(id) { var m = lab().m[id]; return !!m && m[0] >= 6 && m[0] / m[1] >= 0.7; }
+  function labFocus() {
+    for (var i = 0; i < GR.structs.length; i++) if (!mastered(GR.structs[i].id)) return i;
+    return GR.structs.length - 1;
+  }
+  function uClass(st) { return "stag u" + (st.u % 6); }
+  function lhl(s) { return esc(s).replace(/\[([^\]]*)\]/g, '<b class="sx">$1</b>'); }
+  function lgap(s) { return esc(s).replace(/\[([^\]]*)\]/g, '<span class="gap">_____</span>'); }
+  function lparts(s) { var out = [], re = /\[([^\]]*)\]/g, m; while ((m = re.exec(s))) out.push(m[1]); return out.join(" "); }
+  var CONTR = [["won't", "will not"], ["can't", "can not"], ["cannot", "can not"], ["n't", " not"], ["i'm", "i am"], ["'re", " are"], ["'ve", " have"],
+    ["'ll", " will"], ["'d", " would"], ["she's", "she is"], ["he's", "he is"], ["it's", "it is"], ["that's", "that is"], ["what's", "what is"]];
+  function norm(s) {
+    s = " " + String(s).toLowerCase().replace(/[\u2018\u2019]/g, "'") + " ";
+    CONTR.forEach(function (c) { s = s.split(c[0]).join(c[1]); });
+    return s.replace(/\(that\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").replace(/\bthat\b/g, " ").replace(/ +/g, " ").trim();
+  }
+  function labGen(st) {
+    var L = lab(), it = null;
+    for (var t = 0; t < 25; t++) {
+      var seed = (Math.random() * 2147483647) | 0;
+      it = st.gen(GR.rng(seed));
+      if (!it || !it.s) continue;
+      if (L.seen.indexOf(hsh(GR.plain(it.s))) < 0 || t > 20) break;
+    }
+    L.seen.push(hsh(GR.plain(it.s)));
+    if (L.seen.length > 6000) L.seen.splice(0, L.seen.length - 6000);
+    return it;
+  }
+  function labPick(only) {
+    var f = labFocus(), r = Math.random(), idx;
+    if (only) return GR.byId[only];
+    if (r < 0.55 || f === 0) idx = f;
+    else if (r < 0.85) {   // review: weaker structures more often
+      var cands = [];
+      for (var i = 0; i < f; i++) { var m = lab().m[GR.structs[i].id] || [0, 1], w = 1 + Math.round((1 - m[0] / Math.max(1, m[1])) * 4); for (var k = 0; k < w; k++) cands.push(i); }
+      idx = cands[Math.floor(Math.random() * cands.length)];
+    } else idx = Math.floor(Math.random() * (f + 1));
+    return GR.structs[idx];
+  }
+  function labNote(st, open) {
+    return '<details class="frm"' + (open ? " open" : "") + '><summary>Key points: ' + esc(st.n) + '</summary><div class="say"><b>' + esc(st.f) + "</b><div>" + esc(st.use) + "</div></div>" +
+      st.note.map(function (x) { return '<div class="small">&#8226; ' + esc(x) + "</div>"; }).join("") +
+      (st.fa ? '<div class="fa" dir="rtl">' + esc(st.fa) + "</div>" : "") + "</details>";
+  }
+  var LAB = {only: null, cur: null, streak: 0};
+  function labScore(id, ok) {
+    var L = lab(), m = L.m[id] || (L.m[id] = [0, 0]);
+    var was = mastered(id);
+    m[1]++; if (ok) m[0]++;
+    L.n++;
+    var d = today(); L.day = L.day || {}; L.day[d] = (L.day[d] || 0) + 1;
+    save();
+    LAB.streak = ok ? LAB.streak + 1 : 0;
+    if (!was && mastered(id)) toast("Mastered: " + GR.byId[id].n + " - next structure unlocked");
+  }
+  function vLab() {
+    var L = lab(), f = labFocus(), fs = GR.structs[f], done = GR.structs.filter(function (s) { return mastered(s.id); }).length;
+    var tot = 0, ok = 0; Object.keys(L.m).forEach(function (k) { tot += L.m[k][1]; ok += L.m[k][0]; });
+    setHead("Practice", "Endless sentences, stories and structures", false);
+    var h = '<div class="card hero"><h2>Grammar & sentence lab</h2><div class="small muted">Every sentence is new - built from thousands of combinations of people, verbs, tenses and situations. The course moves on when you master each structure.</div>' +
+      '<div class="tiles" style="margin-top:10px"><div class="tile"><b>' + L.n + '</b><span>sentences<br>practised</span></div><div class="tile"><b>' + done + "/" + GR.structs.length +
+      '</b><span>structures<br>mastered</span></div><div class="tile"><b>' + (tot ? Math.round(ok * 100 / tot) : 0) + '%</b><span>correct</span></div></div>' +
+      '<a class="btn p wide" href="#lab/go">&#9654; Continue the course</a><a class="btn wide" href="#lab/story">&#128214; A new story with notes</a></div>' +
+      '<div class="card"><span class="tag">Now learning</span><h2><span class="' + uClass(fs) + '">' + esc(GR.units[fs.u]) + "</span> " + esc(fs.n) + "</h2>" + labNote(fs, true) +
+      '<a class="btn sm p" href="#lab/s/' + fs.id + '">Practise only this</a></div>' +
+      '<div class="card"><h2>The course: ' + GR.units.length + " units, " + GR.structs.length + ' structures</h2><div class="small muted">Tap any structure to practise it on its own. Green = mastered (6+ right, 70%+).</div>';
+    GR.units.forEach(function (u, ui) {
+      var list = GR.structs.filter(function (s) { return s.u === ui; }), md = list.filter(function (s) { return mastered(s.id); }).length;
+      h += '<details class="frm"' + (fs.u === ui ? " open" : "") + '><summary>' + (ui + 1) + ". " + esc(u) + ' <span class="pill">' + md + "/" + list.length + "</span></summary>" +
+        list.map(function (s) {
+          var m = L.m[s.id];
+          return '<a class="w lrow" href="#lab/s/' + s.id + '"><span>' + (mastered(s.id) ? "&#9989; " : s === fs ? "&#9654; " : "") + esc(s.n) + '</span><span class="small muted">' + (m ? m[0] + "/" + m[1] : "new") + "</span></a>";
+        }).join("") + "</details>";
+    });
+    main.innerHTML = h + "</div>";
+  }
+  // One practice item at a time, endlessly.
+  function vLabGo(only) {
+    LAB.only = only || null;
+    var st = labPick(LAB.only), L = lab(), m = L.m[st.id];
+    setHead(only ? st.n : "Practice", only ? GR.units[st.u] : "Course - " + GR.units[st.u], true);
+    if (!m && !LAB.learnt) { labLearn(st); return; }
+    LAB.learnt = false;
+    if (!LAB.only && L.n > 0 && L.n % 15 === 0 && LAB.lastStory !== L.n) { LAB.lastStory = L.n; vLabStory(true); return; }
+    var it = labGen(st), types = ["gap", "gap", "dict", "build", "speak"];
+    if (it.ch) types.push("choose", "choose");
+    if (it.neg && it.q) types.push("trans", "trans");
+    if (it.direct) types.push("rep", "rep");
+    if (it.act) types.push("pas");
+    if (!/\[/.test(it.s)) types = ["dict", "build", "speak"];
+    var ty = types[Math.floor(Math.random() * types.length)];
+    LAB.cur = {st: st, it: it, ty: ty, done: false};
+    var plainS = GR.plain(it.s), h = '<div class="prog"><span class="' + uClass(st) + '">' + esc(st.n) + "</span><span style=\"flex:1\"></span>" +
+      (LAB.streak > 1 ? "&#128293; " + LAB.streak + " in a row &middot; " : "") + L.n + " done</div><div class=\"card\">";
+    if (ty === "gap") {
+      h += '<h3>Complete the sentence</h3><div class="small muted">Type or say the missing words' + (it.hint ? " (verb: <b>" + esc(it.hint) + "</b>)" : "") + ".</div>" +
+        '<div class="say big">' + lgap(it.s) + "</div>" + labAnswer(lparts(it.s), plainS);
+    } else if (ty === "choose") {
+      h += '<h3>Choose the right form</h3><div class="small muted">Look at the time words - only one form fits.</div><div class="say big">' + esc(it.ch.s) + "</div>" +
+        '<div class="opts">' + it.ch.opts.map(function (o, i) { return '<button class="btn opt" data-a="lopt" data-i="' + i + '">' + esc(o[0]) + "</button>"; }).join("") + '</div><div class="out" id="lout"></div>';
+    } else if (ty === "trans") {
+      var src, tgt;
+      if (it.F === "aff") { src = it.aff; tgt = Math.random() < 0.5 ? it.neg : it.q; } else { src = it.s; tgt = it.aff; }
+      var task = tgt === it.neg ? "Make it negative" : tgt === it.q ? "Make it a question" : "Make it positive (a normal statement)";
+      LAB.cur.want = GR.plain(tgt);
+      h += "<h3>" + task + '</h3><div class="say big">' + esc(GR.plain(src)) + " " + bSay(GR.plain(src), 1, "&#9654;") + "</div>" + labAnswer(GR.plain(tgt), GR.plain(tgt), true);
+    } else if (ty === "rep") {
+      h += '<h3>Report it</h3><div class="small muted">Change the direct speech into reported speech (tense back, pronouns and time words change).</div><div class="say big">' + esc(it.direct) + " " + bSay(it.direct, 1, "&#9654;") + "</div>" + labAnswer(plainS, plainS, true);
+    } else if (ty === "pas") {
+      h += '<h3>Say it in the passive</h3><div class="small muted">Start with the thing, not the person.</div><div class="say big">' + esc(it.act) + "</div>" + labAnswer(plainS, plainS, true);
+    } else if (ty === "dict") {
+      h += '<h3>Listen and write</h3><div class="small muted">Listen (normal speed, then slow if you need it) and type exactly what you hear. Great for catching weak sounds and contractions.</div>' +
+        '<div class="btns">' + bSay(plainS, 1, "&#9654; Listen") + bSay(plainS, 0.7, "Slow") + "</div>" + labAnswer(plainS, plainS, true, true);
+      setTimeout(function () { speak(plainS, 0.95); }, 300);
+    } else if (ty === "build") {
+      var ws = plainS.replace(/[.?!]$/, "").split(" "), sh = ws.slice();
+      for (var i = sh.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), tt = sh[i]; sh[i] = sh[j]; sh[j] = tt; }
+      LAB.cur.ws = ws; LAB.cur.built = [];
+      h += '<h3>Put the words in order</h3><div class="small muted">Tap the words to build the sentence.</div><div class="say big" id="lbuilt">&nbsp;</div>' +
+        '<div class="wb">' + sh.map(function (w, i) { return '<button class="btn sm" data-a="lw" data-w="' + esc(w) + '">' + esc(w) + "</button>"; }).join("") + "</div>" +
+        '<div class="btns"><button class="btn sm" data-a="lwundo">Undo</button></div><div class="out" id="lout"></div>';
+    } else {
+      h += '<h3>Shadow it</h3><div class="small muted">Listen, then say it with the same rhythm. The coloured part is the structure.</div><div class="say big">' + lhl(it.s) + "</div>" + practice(plainS) +
+        '<button class="btn g" data-a="lok">&#10003; I said it</button>';
+    }
+    h += labNote(st, false) + "</div>" +
+      '<div class="actions two"><button class="btn" data-a="lskip">Skip</button><button class="btn p" data-a="lnext">Next &#8594;</button></div>';
+    main.innerHTML = h;
+    var inp = document.getElementById("lin");
+    if (inp && !("ontouchstart" in window)) inp.focus();
+  }
+  function labAnswer(want, full, isFull, noMic) {
+    LAB.want = want; LAB.full = full; LAB.isFull = !!isFull;
+    return '<div class="rx"><input type="text" id="lin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + (isFull ? "Type the whole sentence" : "Type the missing words") + '">' +
+      '<div class="btns"><button class="btn sm p" data-a="lcheck">Check</button>' + (noMic ? "" : '<button class="btn sm" data-a="lsay">&#127908; Say it</button>') +
+      '<button class="btn sm" data-a="lshow">Show answer</button></div><div class="out" id="lout"></div></div>';
+  }
+  function labResult(ok, extra) {
+    var c = LAB.cur;
+    if (!c || c.done) return;
+    c.done = true;
+    labScore(c.st.id, ok);
+    var out = document.getElementById("lout");
+    if (out) out.innerHTML = (ok ? '<div class="model">&#10003; Correct! ' : '<div class="hint"><b>Not quite.</b> Answer: ') + lhl(c.it.ch && c.ty === "choose" ? c.it.ch.full : c.ty === "trans" ? c.want : c.it.s) +
+      " " + bSay(c.ty === "trans" ? c.want : GR.plain(c.ty === "choose" ? c.it.ch.full : c.it.s), 0.95, "&#9654;") + "</div>" + (extra || "");
+    if (ok) speak(c.ty === "trans" ? c.want : GR.plain(c.ty === "choose" ? c.it.ch.full : c.it.s), 0.95);
+  }
+  ACT.lcheck = function () {
+    var v = (document.getElementById("lin") || {}).value || "";
+    if (!v.trim()) { toast("Type your answer first"); return; }
+    var a = norm(v), ok = a === norm(LAB.want) || a === norm(LAB.full);
+    var extra = "";
+    if (!ok && LAB.isFull) { var c = compare(LAB.full, v); extra = "<div>" + c.html + "</div>"; ok = c.pct === 100 && Math.abs(toks(v).length - toks(LAB.full).length) <= 0; }
+    labResult(ok, extra);
+  };
+  ACT.lsay = function (el) {
+    var full = LAB.cur && LAB.cur.ty === "trans" ? LAB.cur.want : LAB.full;
+    srStart(el, document.getElementById("lout"), {}, function (said, s, out) {
+      if (!said) return;
+      var c = compare(full, said);
+      out.innerHTML += "<div>" + c.html + "</div><div>" + verdict(c.pct) + "</div>";
+      if (c.pct >= 85) labResult(true); else if (c.pct < 50) toast("Try again - or tap Show answer");
+    });
+  };
+  ACT.lshow = function () { labResult(false); };
+  ACT.lopt = function (el) {
+    var c = LAB.cur, o = c.it.ch.opts[+el.getAttribute("data-i")];
+    Array.prototype.forEach.call(main.querySelectorAll(".opt"), function (b, i) { b.disabled = true; if (c.it.ch.opts[i][1]) b.classList.add("ok2"); });
+    if (!o[1]) el.classList.add("bad2");
+    labResult(!!o[1]);
+  };
+  ACT.lw = function (el) {
+    var c = LAB.cur; c.built.push(el.getAttribute("data-w")); el.disabled = true; el.setAttribute("data-used", c.built.length);
+    document.getElementById("lbuilt").textContent = c.built.join(" ");
+    if (c.built.length === c.ws.length) labResult(c.built.join(" ") === c.ws.join(" "));
+  };
+  ACT.lwundo = function () {
+    var c = LAB.cur; if (c.done || !c.built.length) return;
+    var n = c.built.length; c.built.pop();
+    var b = main.querySelector('[data-used="' + n + '"]'); if (b) { b.disabled = false; b.removeAttribute("data-used"); }
+    document.getElementById("lbuilt").innerHTML = c.built.join(" ") || "&nbsp;";
+  };
+  ACT.lok = function () { labResult(true); };
+  ACT.lnext = function () { if (LAB.cur && !LAB.cur.done && LAB.cur.ty !== "speak") { labResult(false); return; } vLabGo(LAB.only); window.scrollTo(0, 0); };
+  ACT.lskip = function () { vLabGo(LAB.only); window.scrollTo(0, 0); };
+  function labLearn(st) {
+    var ex = [];
+    for (var i = 0; i < 4; i++) ex.push(labGen(st).s);
+    LAB.cur = {st: st, done: true};
+    main.innerHTML = '<div class="card"><span class="tag">New structure</span><h2><span class="' + uClass(st) + '">' + esc(GR.units[st.u]) + "</span> " + esc(st.n) + "</h2>" + labNote(st, true) +
+      '<h3>Examples</h3>' + ex.map(function (s) { return '<div class="sline"><span>&#9654;</span><div>' + lhl(s) + " " + bSay(GR.plain(s), 0.95, "&#9654;") + "</div></div>"; }).join("") +
+      '<div class="small muted">Listen to each one and repeat it out loud. Then practise.</div></div>' +
+      '<div class="actions two"><span></span><button class="btn p" data-a="llearnt">Practise it &#8594;</button></div>';
+  }
+  ACT.llearnt = function () { LAB.learnt = true; var st = LAB.cur.st, m = lab().m; if (!m[st.id]) m[st.id] = [0, 0]; save(); vLabGo(LAB.only); window.scrollTo(0, 0); };
+
+  // A generated story: 17 sentences, every one in a different structure, with notes, questions, gap drill and retelling.
+  function vLabStory(inCourse, seed) {
+    var L = lab();
+    if (seed === undefined) { seed = L.so + L.st; L.st++; save(); }
+    var st = GR.story(seed);
+    if (!inCourse && location.hash.indexOf("#lab") === 0) setHead("Story", "Every sentence uses a different structure", true);
+    var ids = st.lines.map(function (l) { return l.d; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var h = (inCourse ? '<div class="card"><span class="tag">Story break</span><div class="small muted">A short story using everything you are learning. Read it, listen, then retell it.</div></div>' : "") +
+      '<div class="card"><h2>' + esc(st.t) + '</h2><div class="img" id="lsimg"><div class="none">Loading picture...</div></div>' +
+      '<div class="btns">' + bSay(st.lines.map(function (l) { return GR.plain(l.s); }).join(" "), 0.95, "&#9654; Listen to the whole story") + bSay(st.lines.map(function (l) { return GR.plain(l.s); }).join(" "), 0.75, "Slow") + "</div>" +
+      '<div class="small muted">Tap <b>Why?</b> to see the important point in each sentence.</div>' +
+      st.lines.map(function (l) {
+        var s0 = GR.byId[l.id] || {n: l.id, u: 0};
+        return '<div class="sline"><span class="' + uClass(s0) + '">' + esc(s0.n) + "</span><div>" + lhl(l.s) + " " + bSay(GR.plain(l.s), 0.95, "&#9654;") +
+          '<details><summary class="small">Why?</summary><div class="small">' + esc(l.why) + "</div></details></div></div>";
+      }).join("") + "</div>";
+    h += '<div class="card"><h2>1. Answer the questions</h2><div class="small muted">Answer out loud in a full sentence, using the same tense as the question.</div>' +
+      st.qs.map(function (q) {
+        return '<div class="say">' + esc(q[0]) + " " + bSay(q[0], 1, "&#9654;") + '</div><div class="rx"><div class="btns"><button class="btn sm p" data-a="sr" data-t="' + esc(q[1]) + '">&#127908; Answer</button>' +
+          '<button class="btn sm" data-a="sshow" data-t="' + esc(q[1]) + '">Show answer</button></div><div class="out"></div></div>';
+      }).join("") + "</div>";
+    h += '<div class="card"><h2>2. Say it without looking</h2><div class="small muted">The structure is hidden. Say the whole sentence, then check.</div>' +
+      st.lines.filter(function (l, i) { return i % 2 === 1 || i > 12; }).map(function (l) {
+        var full = GR.plain(l.s);
+        return '<div class="say">' + lgap(l.s) + '</div><div class="rx"><div class="btns"><button class="btn sm p" data-a="sr" data-t="' + esc(full) + '">&#127908; Say it</button>' +
+          '<button class="btn sm" data-a="sshow" data-t="' + esc(full) + '">Show</button></div><div class="out"></div></div>';
+      }).join("") + "</div>";
+    h += '<div class="card"><h2>3. Retell the story</h2><div class="small muted">Look at the picture and tell the whole story in your own words (2-3 minutes). Then tell a similar story about YOUR life. The app shows which tenses it heard.</div>' +
+      talkBox({save: "struct", title: "Story: " + st.t, task: "retell the story '" + st.t + "' using many different tenses and structures", want: ids}) + "</div>";
+    h += '<div class="actions two"><a class="btn" href="#lab">Back to Practice</a><button class="btn p" data-a="' + (inCourse ? "lskip" : "lstory") + '">' + (inCourse ? "Continue &#8594;" : "Another story &#8594;") + "</button></div>";
+    main.innerHTML = h;
+    images(st.img, function (l) {
+      var box = document.getElementById("lsimg"), it = l[seed % Math.max(1, l.length)];
+      if (box) box.innerHTML = it ? '<img alt="" src="' + esc(it.src) + '"><a class="cap" target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">' + esc(it.by) + "</a>" : '<div class="none">No picture found</div>';
+    });
+  }
+  ACT.lstory = function () { vLabStory(false); window.scrollTo(0, 0); };
+
   // ---------- generic actions ----------
   ACT.say = function (el) { speak(el.getAttribute("data-t"), +el.getAttribute("data-r") || 1); };
   ACT.audio = function (el) { playUrl(el.getAttribute("data-u")); };
@@ -1233,7 +1483,7 @@
   function route() {
     stopBlock(); stopMedia(); BOX = {};
     var h = decodeURIComponent(location.hash.slice(1)) || "today", parts = h.split("/"), r = parts[0];
-    var tab = {today: "today", b: "today", day: "today", words: "words", w: "words", add: "words", plan: "plan", progress: "progress"}[r] || "today";
+    var tab = {today: "today", b: "today", day: "today", words: "words", w: "words", add: "words", plan: "plan", progress: "progress", lab: "lab"}[r] || "today";
     Array.prototype.forEach.call(document.querySelectorAll("nav a"), function (a) { a.classList.toggle("on", a.getAttribute("data-t") === tab); });
     window.scrollTo(0, 0);
     if (r === "day") { VIEW = Math.max(0, Math.min(DAYS - 1, +parts[1] || 0)); location.replace("#today"); return; }
@@ -1247,6 +1497,13 @@
       ({words: vWords, struct: vStruct, sound: vSound, story: vStory, talk: vTalk})[id](parts[2]);
       return;
     }
+    if (r === "lab") {
+      startBlock("lab");
+      if (parts[1] === "go") return vLabGo();
+      if (parts[1] === "s" && GR.byId[parts[2]]) return vLabGo(parts[2]);
+      if (parts[1] === "story") return vLabStory(false);
+      return vLab();
+    }
     if (r === "w") return vWord(parts.slice(1).join("/"));
     if (r === "add") return vAdd();
     if (r === "words") return vWordList();
@@ -1256,7 +1513,7 @@
   }
   window.addEventListener("hashchange", route);
   route();
-  window.__fluent = {tenses: tenses, words: WORDS, queue: QUEUE, S: S};
+  window.__fluent = {tenses: tenses, words: WORDS, queue: QUEUE, S: S, norm: norm};
 
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function () {});
 })();

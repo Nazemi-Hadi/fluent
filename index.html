@@ -181,6 +181,13 @@ details summary{cursor:pointer;font-weight:600}
 .dl.b{background:var(--soft);border-left:3px solid var(--brand)}
 .pair{padding:6px 0;border-bottom:1px solid var(--line)}
 .flash{font-size:20px;font-weight:800;padding:10px}
+.opts{display:grid;gap:8px;margin:8px 0}.opts .btn{margin:0;justify-content:flex-start;min-height:48px}
+.btn.ok2{background:var(--goodbg);border-color:var(--good);color:var(--good)}.btn.bad2{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.wb{margin:8px 0}.wb .btn:disabled{opacity:.25}
+.say.big{min-height:1.6em}
+a.lrow{display:flex;justify-content:space-between;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14.5px}
+.u0{background:#fde7e7;color:#b42323}.u1{background:#fff1dc;color:#a35a00}.u2{background:#e2f6ea;color:#16753c}.u3{background:#ece6ff;color:#5b34c9}.u4{background:#dff1f8;color:#0b6380}.u5{background:#fce7f3;color:#9d174d}
+@media (prefers-color-scheme: dark){.u0{background:#3d1d1d;color:#fca5a5}.u1{background:#3b2a12;color:#fcd34d}.u2{background:#123222;color:#86efac}.u3{background:#2b2150;color:#c4b5fd}.u4{background:#102f3a;color:#7dd3fc}.u5{background:#3a1328;color:#f9a8d4}}
 </style>
 </head>
 <body>
@@ -189,6 +196,7 @@ details summary{cursor:pointer;font-weight:600}
 <nav>
   <a href="#today" data-t="today"><b>&#9728;</b>Today</a>
   <a href="#words" data-t="words"><b>&#9733;</b>Words</a>
+  <a href="#lab" data-t="lab"><b>&#9998;</b>Practice</a>
   <a href="#plan" data-t="plan"><b>&#9776;</b>Plan</a>
   <a href="#progress" data-t="progress"><b>&#9650;</b>Progress</a>
 </nav>
@@ -197,6 +205,7 @@ details summary{cursor:pointer;font-weight:600}
 <script src="extras.js"></script>
 <script src="structures.js"></script>
 <script src="course2.js"></script>
+<script src="grammar.js"></script>
 <script src="words.js"></script>
 <script src="app.js"></script>
 </body>
